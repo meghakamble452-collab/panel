@@ -43,6 +43,16 @@ try {
   }
   if (!$uid) { $uid = 2; rlog('DEFAULT user 2 used key='.$key.' mac='.$mac); }
 
+  // booking karne wale machine ka IP (app se, warna server se)
+  $ip = '';
+  if (!empty($b['ip'])) { $ip = trim((string)$b['ip']); }
+  if ($ip === '') {
+    foreach (array('HTTP_CF_CONNECTING_IP','HTTP_X_FORWARDED_FOR','REMOTE_ADDR') as $hk) {
+      if (!empty($_SERVER[$hk])) { $ip = trim(explode(',', (string)$_SERVER[$hk])[0]); break; }
+    }
+  }
+  $ip = substr(preg_replace('/[^0-9a-fA-F:.]/', '', $ip), 0, 45);
+
   $img = null;
   $b64 = (string)($b['base64image'] ?? '');
   if ($b64 !== '') {
@@ -55,8 +65,8 @@ try {
     }
   }
 
-  db()->prepare('INSERT INTO activities (user_id,keycode,mac,log_text,src_dest,train_no,gateway,image,pnr_time,status) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      ->execute(array($uid,$key,$mac ?: null,$b['Log'] ?? null,$b['Src_Dest'] ?? null,$b['TrainNo'] ?? null,$b['Gateway'] ?? null,$img,$b['PNR_Time'] ?? null,$b['Status'] ?? null));
+  db()->prepare('INSERT INTO activities (user_id,keycode,mac,ip,log_text,src_dest,train_no,gateway,image,pnr_time,status) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      ->execute(array($uid,$key,$mac ?: null,$ip ?: null,$b['Log'] ?? null,$b['Src_Dest'] ?? null,$b['TrainNo'] ?? null,$b['Gateway'] ?? null,$img,$b['PNR_Time'] ?? null,$b['Status'] ?? null));
 
   echo json_encode(array('success'=>true));
 } catch (Throwable $e) {

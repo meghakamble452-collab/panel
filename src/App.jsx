@@ -1117,8 +1117,8 @@ function Results() {
   const { rows: pageRows, pager } = usePaged(rows, d);
 
   const csv = () => {
-    const head = ['Time', 'Key', 'Train No', 'Route', 'Gateway', 'PNR Time', 'Log', 'Status'];
-    const body = rows.map(r => [r.created_at, r.keycode, r.train_no, r.src_dest, r.gateway, r.pnr_time, r.log_text, r.status]);
+    const head = ['Time', 'Key', 'Train No', 'Route', 'Gateway', 'IP', 'PNR Time', 'Log', 'Status'];
+    const body = rows.map(r => [r.created_at, r.keycode, r.train_no, r.src_dest, r.gateway, r.ip || '', r.pnr_time, r.log_text, r.status]);
     const txt = [head, ...body].map(a => a.map(x => `"${(x ?? '').toString().replace(/"/g, '""')}"`).join(',')).join('\n');
     const u = URL.createObjectURL(new Blob([txt], { type: 'text/csv' }));
     const a = document.createElement('a');
@@ -1161,15 +1161,16 @@ function Results() {
         <Bar on={busy} />
         <div className="tbl-wrap">
           <table>
-            <thead><tr><th>Key</th><th>Train No</th><th>Route</th><th>Gateway</th><th>PNR Time</th><th>Log</th><th>Image</th><th>Status</th><th>Time</th></tr></thead>
+            <thead><tr><th>Key</th><th>Train No</th><th>Route</th><th>Gateway</th><th>IP</th><th>PNR Time</th><th>Log</th><th>Image</th><th>Status</th><th>Time</th></tr></thead>
             <tbody>
-              {rows.length === 0 && <Empty cols={9} />}
+              {rows.length === 0 && <Empty cols={10} />}
               {pageRows.map(r => (
                 <tr key={r.id}>
                   <td><b className="key">{r.keycode || '-'}</b></td>
                   <td>{r.train_no || '-'}</td>
                   <td>{r.src_dest || '-'}</td>
                   <td>{r.gateway || '-'}</td>
+                  <td className="mono">{r.ip || '-'}</td>
                   <td>{r.pnr_time || '-'}</td>
                   <td className="log">{r.log_text || '-'}</td>
                   <td>{r.image ? <a href={`/api/result/${r.image}`} target="_blank" rel="noreferrer"><img className="thumb" src={`/api/result/${r.image}`} alt="" /></a> : '-'}</td>
