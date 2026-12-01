@@ -12,7 +12,7 @@ $lim  = min(500, max(10, (int)($_GET['limit'] ?? 200)));
 $where = []; $ar = [];
 
 if ($id) {
-  if (!inScope($ids, $id) && $id !== (int)$u['id']) jj(['error'=>'Aapka access nahi'], 403);
+  if (!inScope($ids, $id) && $id !== (int)$u['id']) jj(['error'=>'Access denied'], 403);
   $where[] = 'l.actor_id = ?'; $ar[] = $id;
 } elseif ($ids) {
   $where[] = 'l.actor_id IN ('.implode(',', $ids).')';
@@ -33,4 +33,8 @@ $sql = 'SELECT l.*, a.username actor, a.role actor_role FROM admin_logs l
      . ' ORDER BY l.id DESC LIMIT '.$lim;
 
 $st = db()->prepare($sql); $st->execute($ar);
-jj($st->fetchAll());
+$rows = $st->fetchAll();
+// IP sirf developer ko
+if ($u['role'] !== 'developer') foreach ($rows as &$r) $r['ip'] = null;
+unset($r);
+jj($rows);

@@ -11,7 +11,7 @@ if ($by === 'me') {
   $where[] = 'COALESCE(x.deleted_by, dl.actor_id) = '.(int)$u['id'];
 } elseif (ctype_digit($by) && (int)$by > 0) {
   $bid = (int)$by;
-  if (!inScope($ids, $bid) && $bid !== (int)$u['id']) jj(['error'=>'Aapka access nahi'], 403);
+  if (!inScope($ids, $bid) && $bid !== (int)$u['id']) jj(['error'=>'Access denied'], 403);
   $where[] = 'COALESCE(x.deleted_by, dl.actor_id) = '.$bid;
 }
 

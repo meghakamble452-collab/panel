@@ -17,6 +17,9 @@ if ($gw !== '') { $sql .= " AND a.gateway LIKE ?"; $ar[] = "%$gw%"; }
 $sql .= " ORDER BY a.id DESC LIMIT $lim";
 $s = db()->prepare($sql); $s->execute($ar);
 $rows = $s->fetchAll();
+// IP sirf developer ko
+if ($u['role'] !== 'developer') foreach ($rows as &$r) unset($r['ip']);
+unset($r);
 $tot = db()->prepare("SELECT COUNT(*) FROM activities a WHERE DATE(a.created_at) BETWEEN ? AND ?".$sc); $tot->execute([$from,$to]);
 $ok = db()->prepare("SELECT COUNT(*) FROM activities a WHERE DATE(a.created_at) BETWEEN ? AND ? AND a.status='Success'".$sc); $ok->execute([$from,$to]);
 echo json_encode(['rows'=>$rows,'total'=>(int)$tot->fetchColumn(),'success_count'=>(int)$ok->fetchColumn()], JSON_UNESCAPED_UNICODE);

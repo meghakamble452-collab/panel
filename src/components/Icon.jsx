@@ -3,7 +3,7 @@ import {
   KeyRound, Clock, ShieldCheck, Download, LogOut, Search, Eye, Lock, Zap, User, KeySquare,
   Calendar, Banknote, Gift, ChartColumn, Plus, Menu, X, ChevronLeft, ChevronRight, ChevronsLeft,
   ChevronsRight, FileDown, RefreshCw, Activity, Wallet, TriangleAlert, CalendarPlus, BadgeCheck,
-  Inbox, Sparkles, ShieldBan, Ticket, ChevronDown, Check, EyeOff,
+  Inbox, Sparkles, ShieldBan, Ticket, ChevronDown, Check, EyeOff, Copy, Send, Globe, Megaphone, ChevronUp,
 } from 'lucide-react';
 
 const MAP = {
@@ -15,6 +15,7 @@ const MAP = {
   next: ChevronRight, first: ChevronsLeft, last: ChevronsRight, csv: FileDown, refresh: RefreshCw,
   activity: Activity, wallet: Wallet, alert: TriangleAlert, badge: BadgeCheck, inbox: Inbox,
   spark: Sparkles, block: ShieldBan, ticket: Ticket, down2: ChevronDown, tick: Check, eyeoff: EyeOff,
+  copy: Copy, send: Send, globe: Globe, megaphone: Megaphone, up: ChevronUp,
 };
 
 export default function Icon({ n, s = 16, w = 2 }) {
