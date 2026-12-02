@@ -14,8 +14,10 @@ $where = []; $ar = [];
 if ($id) {
   if (!inScope($ids, $id) && $id !== (int)$u['id']) jj(['error'=>'Access denied'], 403);
   $where[] = 'l.actor_id = ?'; $ar[] = $id;
-} elseif ($ids) {
-  $where[] = 'l.actor_id IN ('.implode(',', $ids).')';
+} else {
+  if ($ids) $where[] = 'l.actor_id IN ('.implode(',', $ids).')';
+  // apni activity nahi dikhani — sirf neeche walon ki
+  $where[] = '(l.actor_id IS NULL OR l.actor_id <> ?)'; $ar[] = (int)$u['id'];
 }
 
 if ($act !== '')  { $where[] = 'l.action = ?'; $ar[] = $act; }

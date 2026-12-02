@@ -702,9 +702,9 @@ function Login({ onDone, lang, onLang }) {
 
 const ROLE_STAT = { controller: ['crown', 'violet'], master: ['user', 'blue'], admin: ['shield', 'cyan'], seller: ['users', 'teal'], developer: ['bolt', 'indigo'] };
 
-function Stat({ icon, tone, value, label, sub, tags = [], n = 0 }) {
+function Stat({ icon, tone, value, label, sub, tags = [], wide, n = 0 }) {
   return (
-    <div className={'stat ' + tone} style={{ '--d': n * 40 + 'ms' }}>
+    <div className={'stat ' + tone + (wide ? ' wide' : '')} style={{ '--d': n * 40 + 'ms' }}>
       <div className="stat-ico"><Icon n={icon} s={18} /></div>
       <div className="stat-t"><b>{num(value)}</b><span>{label}</span>{sub && <small className="stat-sub">{sub}</small>}
         {tags.filter(x => x.n > 0).length > 0 && <div className="stat-tags">{tags.filter(x => x.n > 0).map(x => <em key={x.text} className={'st-tag ' + x.tone}>{x.text}</em>)}</div>}</div>
@@ -747,7 +747,7 @@ function Dashboard({ me }) {
     { icon: 'alert', tone: 'amber', value: k.unpaid, label: t('Unpaid Keys') },
     { icon: 'gift', tone: 'pink', value: k.demo, label: t('Demo Keys') },
     { icon: 'ticket', tone: 'violet', value: d?.booked?.success, label: t('Tickets Booked'), sub: t('{n} attempts', { n: num(d?.booked?.total) }) },
-    ...(d?.opened != null ? [{ icon: 'activity', tone: 'blue', value: d.opened, label: t('Software opened today'), sub: t('Keys that logged in today') }] : []),
+    ...(d?.opened != null ? [{ icon: 'activity', tone: 'blue', value: d.opened, label: t('Software opened today'), sub: t('Keys that logged in today'), wide: true }] : []),
   ];
   return (
     <>
@@ -1096,7 +1096,8 @@ function Masters({ me }) {
   const sub = rt !== 'any' && rt !== 'user' ? BELOW[rt] : null;
   const active = rows.filter(r => r.status === 'active').length;
   const nUsers = rows.filter(r => r.role === 'seller').reduce((s, r) => s + (r.users || 0), 0);
-  const cols = (sub ? sub.length : 1) + 9;
+  const showUnder = me.role !== 'admin';   // admin ke sab seller khud ke banaye hue — column bekaar
+  const cols = (sub ? sub.length : 1) + (showUnder ? 9 : 8);
 
   if (loading) return <Loader text="Loading members" />;
   return (
@@ -1113,13 +1114,13 @@ function Masters({ me }) {
         {rt !== 'user' && (
           <div className="paytabs" role="tablist">
             <button type="button" className={'pt' + (pf === 'any' ? ' on' : '')} onClick={() => setPf('any')}>
-              <small>{t('Total payment')}</small><b>{money(ptot.total)}</b>
+              <small>{t('Total payment')}</small><b>{money(ptot.total)}</b><em>{t('{n} members', { n: payBase.length })}</em>
             </button>
             <button type="button" className={'pt ok' + (pf === 'recv' ? ' on' : '')} onClick={() => setPf('recv')}>
-              <small>{t('Received')} <i>{ptot.nRecv}</i></small><b>{money(ptot.recv)}</b>
+              <small>{t('Received')}</small><b>{money(ptot.recv)}</b><em>{t('{n} fully paid', { n: ptot.nRecv })}</em>
             </button>
             <button type="button" className={'pt no' + (pf === 'pend' ? ' on' : '')} onClick={() => setPf('pend')}>
-              <small>{t('Pending')} <i>{ptot.nPend}</i></small><b>{money(ptot.pend)}</b>
+              <small>{t('Pending')}</small><b>{money(ptot.pend)}</b><em>{t('{n} still owe', { n: ptot.nPend })}</em>
             </button>
           </div>
         )}
@@ -1131,9 +1132,9 @@ function Masters({ me }) {
           <div className="tbl-wrap">
             <table className="mt">
               <thead><tr>
-                <th>{t('Member')}</th><th>{t('Created under')}</th><th>{t('Password')}</th>
+                <th>{t('Member')}</th>{showUnder && <th>{t('Created under')}</th>}<th>{t('Password')}</th>
                 {sub ? sub.map(r => <th key={r} className="num">{plural(r)}</th>) : <th>{t('Team under them')}</th>}
-                <th className="num">{t('Keys (users)')}</th><th className="num">{t('New keys')}</th><th className="num">{t('Tickets booked')}</th>
+                <th className="num">{t('Keys (users)')}</th><th className="num" title={t('Keys created by this member and their team')}>{t('New keys made')}</th><th className="num">{t('Tickets booked')}</th>
                 <th className="num">{t('Balance due')}</th><th>{t('Status')}</th><th>{t('Actions')}</th>
               </tr></thead>
               <tbody>
@@ -1141,11 +1142,11 @@ function Masters({ me }) {
                 {pageRows.map(r => (
                   <tr key={r.id}>
                     <td><div className="mcell"><span className={'mc-av r-' + r.role}>{initials(r.username)}</span><div><b>{r.username}</b><small><em className={'rtag r-' + r.role}>{RL(r.role)}</em>{fmtDT(r.created_at)}</small></div></div></td>
-                    <td>{r.parent ? <div className="pcell"><span className={'pc-av r-' + r.parent_role}>{initials(r.parent)}</span><div><b>{r.parent}</b><em className={'rtag r-' + r.parent_role}>{RL(r.parent_role)}</em></div></div> : <span className="muted">—</span>}</td>
+                    {showUnder && <td>{r.parent ? <div className="pcell"><span className={'pc-av r-' + r.parent_role}>{initials(r.parent)}</span><div><b>{r.parent}</b><em className={'rtag r-' + r.parent_role}>{RL(r.parent_role)}</em></div></div> : <span className="muted">—</span>}</td>}
                     <td><span className="pw-cell mono">{r.pass_plain || '-'}{r.pass_plain && <button type="button" className="ico xs" aria-label="Copy password" onClick={() => copyText(r.pass_plain, t('Password copied!'))}><Icon n="copy" s={11} /></button>}</span></td>
                     {sub ? sub.map(s => <td key={s} className="num"><b>{num(r.counts?.[s])}</b></td>) : <td><TeamCell counts={r.counts} /></td>}
                     <td className="num"><KeysCell r={r} /></td>
-                    <td className="num"><div className="nk"><span>{t('Today')} <b>{num(r.today)}</b></span><span>{t('7 days')} <b>{num(r.week)}</b></span></div></td>
+                    <td className="num"><div className="nk" title={t('Keys created by this member and their team')}><span className={r.today > 0 ? 'on' : ''}><small>{t('Today')}</small><b>{num(r.today)}</b></span><span className={r.week > 0 ? 'on' : ''}><small>{t('Last 7 days')}</small><b>{num(r.week)}</b></span></div></td>
                     <td className="num"><b>{num(r.success)}</b>{r.booked > 0 && <small className="sub-n">{t('out of {n} tries', { n: num(r.booked) })}</small>}</td>
                     <td className="num"><DueCell r={r} /></td>
                     <td><Badge tone={r.status === 'active' ? 'ok' : 'no'}>{t(r.status === 'active' ? 'Active' : 'Blocked')}</Badge></td>
