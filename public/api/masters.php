@@ -1,6 +1,7 @@
 <?php
 require __DIR__.'/guard.php';
 require __DIR__.'/lib_tree.php';
+require __DIR__.'/lib_due.php';
 $u = need(); $ids = subIds($u); $myId = (int)$u['id'];
 $canCreate = belowRoles($u['role']);
 if ($u['role'] === 'seller') $canCreate = [];
@@ -142,6 +143,7 @@ if (isset($_GET['action'])) {
       break;
     case 'activate':
       db()->prepare('UPDATE admins SET status="active" WHERE id=?')->execute([$id]);
+      dueReleaseMember($id, (int)$u['id']);   // auto-block entry band + 24h grace
       logAct($u, 'activate', $id, $t['username'], $t['role']);
       break;
     case 'block':
@@ -165,6 +167,10 @@ $ua = userAgg($ids); $ba = bookAgg($ids); $pa = payAgg();
 $lc = [];
 foreach (db()->query('SELECT actor_id, COUNT(*) c FROM admin_logs GROUP BY actor_id')->fetchAll() as $r) $lc[(int)$r['actor_id']] = (int)$r['c'];
 
+// payment-due ki wajah se auto-block hue members
+$abk = [];
+try { foreach (db()->query('SELECT DISTINCT admin_id FROM auto_blocks WHERE released_at IS NULL')->fetchAll() as $x) $abk[(int)$x['admin_id']] = true; } catch (Throwable $e) {}
+
 $out = [];
 foreach ($all as $r) {
   if ($r['id'] === $myId) continue;
@@ -184,7 +190,7 @@ foreach ($all as $r) {
     'counts'=>$cnt, 'users'=>$s['total'], 'active_users'=>$s['active'], 'paid_users'=>$s['paid'], 'unpaid_users'=>$s['unpaid'],
     'demo_users'=>$s['demo'], 'today'=>$s['today'], 'week'=>$s['week'], 'today_reward'=>$s['today_real'] * $rate,
     'booked'=>$bk, 'success'=>$ok, 'billed'=>$billed, 'paid_amt'=>$paid, 'due'=>max(0, $billed - $paid),
-    'act_count'=>$lc[$r['id']] ?? 0,
+    'act_count'=>$lc[$r['id']] ?? 0, 'auto_block'=>isset($abk[$r['id']]),
   ];
 }
 usort($out, fn($a, $b) => $b['id'] <=> $a['id']);

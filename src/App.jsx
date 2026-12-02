@@ -12,6 +12,7 @@ const NAV = [
   ['/users', 'All Users', 'users', ['developer', 'controller', 'master', 'admin', 'seller']],
   ['/deleted', 'Deleted Users', 'trash', ['developer', 'controller', 'master', 'admin']],
   ['/activity', 'Activity Log', 'activity', ['developer', 'controller', 'master', 'admin']],
+  ['/auto-blocked', 'Auto Blocked', 'block', ['developer', 'controller', 'master', 'admin']],
   ['/payments', 'Payment History', 'rupee', ['developer', 'controller']],
   ['/paid', 'Paid History', 'badge', ['developer', 'controller', 'master']],
   // 5th field = who sees it in the sidebar. Others can still open it by link (#/booking-history) and see their own team's bookings.
@@ -599,7 +600,7 @@ export default function App() {
   // Role guard: a disallowed page falls back to Dashboard
   const allowed = NAV.filter(n => n[3].includes(me.role));
   const fallback = allowed.some(n => n[0] === route) ? route : '/';
-  const Page = { '/': Dashboard, '/add': AddMember, '/masters': Masters, '/users': Users, '/deleted': Deleted, '/activity': Activity, '/payments': Payments, '/paid': Paid, '/booking-history': Results, '/news': News }[fallback] || Dashboard;
+  const Page = { '/': Dashboard, '/add': AddMember, '/masters': Masters, '/users': Users, '/deleted': Deleted, '/auto-blocked': AutoBlocked, '/activity': Activity, '/payments': Payments, '/paid': Paid, '/booking-history': Results, '/news': News }[fallback] || Dashboard;
   const cur = allowed.find(n => n[0] === route) || allowed[0] || NAV[0];
 
   return (
@@ -761,6 +762,7 @@ function Dashboard({ me }) {
         {cards.map((c, i) => <Stat key={c.label} {...c} n={i} />)}
       </div>
       {me.role === 'developer' && d?.logins && <LoginBoard data={d.logins} />}
+      {me.role === 'developer' && <BlockLog />}
     </>
   );
 }
@@ -794,6 +796,78 @@ function PayBar({ me, rate, pay }) {
           <div className={'pb-cell ' + (team.pending > 0 ? 'no' : 'ok')}><small>{t('Total pending')}</small><b>{money(team.pending)}</b></div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* Developer only: payment-due auto block log — run → whose due → who got blocked */
+function BlockLog() {
+  const [f, setF] = useState({ from: '', to: '', role: '', kind: '', status: '', q: '' });
+  const [d, setD] = useState(null);
+  const [done, setDone] = useState('');
+  const dq = useDebounced(f.q);
+  const params = useMemo(() => ({ from: f.from, to: f.to, role: f.role, kind: f.kind, status: f.status, q: dq }), [f.from, f.to, f.role, f.kind, f.status, dq]);
+  const key = JSON.stringify(params);
+  useEffect(() => {
+    api.blockLog(params).then(setD).catch(x => { setD({ runs: [], summary: {} }); toast(x.message, 'err'); }).finally(() => setDone(JSON.stringify(params)));
+  }, [params]);
+  const runs = d?.runs || [], s = d?.summary || {};
+  const { rows, pager } = usePaged(runs, key);
+  const set = (k, v) => setF(o => ({ ...o, [k]: v }));
+  const hasFilter = f.from || f.to || f.role || f.kind || f.status || f.q;
+  return (
+    <div className="card tcard blog">
+      <Bar on={done !== key} />
+      <div className="lb-head">
+        <div><h3><Icon n="block" s={17} /> {t('Auto-block log')}</h3>
+          <p className="hint">{t('Visible to developer only')} · {t('Checked every 15 minutes — a run is saved only when someone gets blocked')}</p></div>
+        <div className="bl-sum">
+          <div><b>{num(s.runs)}</b><small>{t('Runs')}</small></div>
+          <div><b>{num(s.causes)}</b><small>{t('Pending dues')}</small></div>
+          <div className="no"><b>{num(s.still)}</b><small>{t('Still blocked')}</small></div>
+          <div className="ok"><b>{num(s.released)}</b><small>{t('Unblocked')}</small></div>
+        </div>
+      </div>
+      <div className="bl-filters">
+        <div><label>{t('Date')}</label><DateRange allowAll from={f.from} to={f.to} onChange={(from, to) => setF(o => ({ ...o, from, to }))} /></div>
+        <div><label>{t('Check')}</label><Tabs value={f.kind} onChange={v => set('kind', v)} items={[['', t('All')], ['regular', t('15-min')], ['weekly', t('Sunday')]]} /></div>
+        <div><label>{t('Whose due')}</label><Tabs value={f.role} onChange={v => set('role', v)} items={[['', t('All')], ...['seller', 'admin', 'master', 'controller'].map(r => [r, RL(r)])]} /></div>
+        <div><label>{t('Status')}</label><Tabs value={f.status} onChange={v => set('status', v)} items={[['', t('All')], ['blocked', t('Still blocked')], ['released', t('Unblocked')]]} /></div>
+        <div className="grow"><label>{t('Search')}</label><SearchBox value={f.q} onChange={v => set('q', v)} placeholder={t('Member name…')} /></div>
+        {hasFilter && <button type="button" className="btn sm ghost bl-clear" onClick={() => setF({ from: '', to: '', role: '', kind: '', status: '', q: '' })}><Icon n="x" s={13} /> {t('Clear')}</button>}
+      </div>
+      <div className="bl-runs">
+        {d && runs.length === 0 && <p className="muted bl-empty">{t(hasFilter ? 'No block matches these filters.' : 'Nobody has been blocked automatically yet.')}</p>}
+        {rows.map(run => (
+          <div className="bl-run" key={run.id}>
+            <div className="bl-rh">
+              <span className={'bl-kind ' + run.kind}>{run.kind === 'weekly' ? t('Sunday check') : t('15-min check')}</span>
+              <b className="bl-id">{t('Run')} #{run.id}</b>
+              <When s={run.at} />
+              <span className="bl-n">{t('{n} blocked', { n: num(run.shown) })}{run.total > run.shown && <small> / {num(run.total)}</small>}</span>
+            </div>
+            {run.causes.map(c => (
+              <div className="bl-cause" key={c.id}>
+                <div className="bl-who">
+                  <span className={'mc-av r-' + c.role}>{initials(c.name)}</span>
+                  <div><b>{c.name} <em className={'rtag r-' + c.role}>{RL(c.role)}</em></b><small>{t('Due')} <b className="bad">{money(c.due)}</b></small></div>
+                </div>
+                <Icon n="next" s={15} />
+                <div className="bl-mem">
+                  {c.members.map(m => (
+                    <span key={m.id} className={'bl-chip' + (m.released_at ? ' rel' : '') + (m.self ? ' self' : '')}
+                      title={m.released_at ? t('Unblocked {d}', { d: fmtDT(m.released_at) }) + (m.released_by ? ' · ' + m.released_by : '') : t('Still blocked')}>
+                      <i />{m.name}<em className={'rtag r-' + m.role}>{RL(m.role)}</em>
+                      {m.released_at && <small>{t('unblocked')} {fmtDT(m.released_at)}{m.released_by ? ' · ' + m.released_by : ''}</small>}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      {pager}
     </div>
   );
 }
@@ -1149,7 +1223,7 @@ function Masters({ me }) {
                     <td className="num"><div className="nk" title={t('Keys created by this member and their team')}><span className={r.today > 0 ? 'on' : ''}><small>{t('Today')}</small><b>{num(r.today)}</b></span><span className={r.week > 0 ? 'on' : ''}><small>{t('Last 7 days')}</small><b>{num(r.week)}</b></span></div></td>
                     <td className="num"><b>{num(r.success)}</b>{r.booked > 0 && <small className="sub-n">{t('out of {n} tries', { n: num(r.booked) })}</small>}</td>
                     <td className="num"><DueCell r={r} /></td>
-                    <td><Badge tone={r.status === 'active' ? 'ok' : 'no'}>{t(r.status === 'active' ? 'Active' : 'Blocked')}</Badge></td>
+                    <td><Badge tone={r.status === 'active' ? 'ok' : 'no'}>{t(r.status === 'active' ? 'Active' : r.auto_block ? 'Blocked · due' : 'Blocked')}</Badge></td>
                     <td><div className="acts">
                       <IconBtn icon="eye" tip={t('View full details')} tone="b" onClick={() => setJr(r.id)} />
                       <IconBtn icon="activity" tip={t('Activity')} onClick={() => setHist(r)} />
@@ -1158,7 +1232,7 @@ function Masters({ me }) {
                         validate: v => v.length < 4 && t('Password must be at least 4 characters'), okMsg: t('Password changed'),
                         onSubmit: async v => { await api.setPass(r.id, v); await reload(); },
                       })} />
-                      <IconBtn icon="rupee" tip={r.status === 'active' ? t('Add payment') : t('Blocked — activate this member first')} tone="g" disabled={r.status !== 'active'} onClick={() => setPay(r)} />
+                      <IconBtn icon="rupee" tip={r.status === 'active' || r.auto_block ? t('Add payment') : t('Blocked — activate this member first')} tone="g" disabled={r.status !== 'active' && !r.auto_block} onClick={() => setPay(r)} />
                       <IconBtn icon={r.status === 'active' ? 'block' : 'check'} tip={t(r.status === 'active' ? 'Block' : 'Activate')} tone={r.status === 'active' ? 'w' : 'g'}
                         onClick={() => ask(t(r.status === 'active' ? 'Block member?' : 'Activate member?'),
                           t(r.status === 'active' ? '{name} will not be able to log in.' : '{name} will be able to log in again.', { name: r.username }),
@@ -1219,16 +1293,21 @@ function PayPop({ row, onClose, onDone }) {
   const submit = async e => {
     e.preventDefault(); setErr('');
     const a = Number(amt);
+    if (due <= 0) return setErr(t('Nothing is due from this member'));
     if (!a || a <= 0) return setErr(t('Enter an amount greater than 0'));
+    if (a > due) return setErr(t('Amount cannot be more than the balance due ({x})', { x: money(due) }));
     setBusy(true);
     try {
-      await api.addPay({ amount: a, remark: remark.trim() || 'Payment received', target_id: row.id });
+      const res = await api.addPay({ amount: a, remark: remark.trim() || 'Payment received', target_id: row.id });
       toast(t('{x} received from {name}', { x: money(a), name: row.username }));
+      if (res?.released > 0) toast(t('Due cleared — {n} members unblocked', { n: res.released }));
       await onDone?.();
       onClose();
     } catch (x) { setErr(x.message); setBusy(false); }
   };
-  const chips = [...new Set([due > 0 ? Math.round(due) : null, 500, 1000, 2000, 5000].filter(Boolean))];
+  // due se zyada amount nahi — chips bhi sirf due tak
+  const chips = [...new Set([due > 0 ? due : null, 500, 1000, 2000, 5000].filter(c => c && c <= due))].sort((x, y) => (y === due) - (x === due) || x - y);
+  const setCapped = v => { if (v === '') return setAmt(''); const n = Number(v); setAmt(n > due ? String(due) : v); };
   return (
     <Modal open onClose={onClose} title={t('Add payment')} sub={`${row.username} · ${RL(row.role)}`} icon="rupee" size="sm">
       <PopForm onSubmit={submit} busy={busy} err={err} onCancel={onClose} submitText="Save payment" icon="check">
@@ -1239,8 +1318,9 @@ function PayPop({ row, onClose, onDone }) {
         </div>
         <label>{t('Amount (₹)')}</label>
         <div className="field big-amt"><Icon n="rupee" s={18} />
-          <input className="inp" autoFocus type="number" min="1" inputMode="decimal" placeholder="0" value={amt} onChange={e => setAmt(e.target.value)} /></div>
-        <div className="amt-chips">{chips.map(c => <button type="button" key={c} className={'chip' + (+amt === c ? ' on' : '')} onClick={() => setAmt(String(c))}>{c === Math.round(due) && due > 0 ? t('Full due') + ' ' : ''}{money(c)}</button>)}</div>
+          <input className="inp" autoFocus type="number" min="1" max={due} inputMode="decimal" placeholder="0" value={amt} disabled={due <= 0} onChange={e => setCapped(e.target.value)} /></div>
+        <div className="amt-chips">{chips.map(c => <button type="button" key={c} className={'chip' + (+amt === c ? ' on' : '')} onClick={() => setAmt(String(c))}>{c === due ? t('Full due') + ' ' : ''}{money(c)}</button>)}</div>
+        {due > 0 ? <p className="hint">{t('Maximum you can add')}: <b>{money(due)}</b></p> : <p className="hint"><b>{t('Nothing is due from this member')}</b></p>}
         <label>{t('Note (optional)')}</label>
         <input className="inp" placeholder={t('e.g. UPI / cash')} value={remark} maxLength={200} onChange={e => setRemark(e.target.value)} />
         {+amt > 0 && <p className="hint">{t('Balance after this payment')}: <b>{money(due - +amt)}</b></p>}
@@ -1647,6 +1727,60 @@ function Deleted() {
   );
 }
 
+/* ───────────────────────── Auto Blocked (payment due) ───────────────────────── */
+
+function AutoBlocked() {
+  const [view, setView] = useState('open');
+  const [d, setD] = useState({ groups: [], last_run: null });
+  const [loading, setLoading] = useState(true);
+  const [ask, modal] = useConfirm();
+  const reload = useCallback(() => api.autoBlocks(view).then(x => setD({ groups: Array.isArray(x.groups) ? x.groups : [], last_run: x.last_run || null }))
+    .catch(x => { setD({ groups: [], last_run: null }); toast(x.message, 'err'); }).finally(() => setLoading(false)), [view]);
+  useEffect(() => { reload(); }, [reload]);
+  const total = d.groups.reduce((s, g) => s + g.members.length, 0);
+  const release = (g) => ask(t('Unblock these members?'),
+    g ? t('{n} members blocked because of {name} will be active again (24 hour grace).', { n: g.members.length, name: g.cause_name })
+      : t('All {n} auto-blocked members will be active again (24 hour grace).', { n: total }),
+    () => api.autoRelease(g ? g.cause_id : 0).then(reload), false, t('Members unblocked'));
+  if (loading) return <Loader text="Loading" />;
+  return (
+    <>
+      <Head icon="block" title={t('Auto Blocked')} sub={t('Members blocked automatically for pending payment')} tag={view === 'open' ? t('BLOCKED {n}', { n: total }) : null}>
+        {view === 'open' && total > 0 && <button className="btn g" onClick={() => release(null)}><Icon n="check" s={16} /> {t('Unblock all')}</button>}
+      </Head>
+      <div className="toolbar">
+        <Tabs value={view} onChange={v => { setLoading(true); setView(v); }} items={[['open', t('Blocked now')], ['released', t('Unblocked (30 days)')]]} />
+        <div className="ab-rule">
+          <span><b>{t('Seller')}</b> {t('due over 24 h')}</span><span><b>{t('Admin')}</b> {t('due over 48 h')}</span>
+          <span><b>{t('Master / Controller')}</b> {t('Sunday 11:30 AM')}</span>
+          {d.last_run && <span className="muted">{t('Last block run')}: {fmtDT(d.last_run.ran_at)}</span>}
+        </div>
+      </div>
+      {d.groups.length === 0 && <div className="card"><p className="muted" style={{ margin: 0, textAlign: 'center', padding: 24 }}>{t(view === 'open' ? 'Nobody is blocked for payment right now.' : 'No records.')}</p></div>}
+      <div className="ab-list">
+        {d.groups.map(g => (
+          <div className="card ab-card" key={g.cause_id + '-' + (g.released_at || 'o')}>
+            <div className="ab-head">
+              <span className={'mc-av r-' + g.cause_role}>{initials(g.cause_name)}</span>
+              <div className="ab-who">
+                <b>{g.cause_name} <em className={'rtag r-' + g.cause_role}>{RL(g.cause_role)}</em></b>
+                <small>{t('Due at block time')} <b className="bad">{money(g.due)}</b>
+                  {view === 'open' && g.due_now !== undefined && <> · {t('Due now')} <b className={g.due_now > 0 ? 'bad' : 'ok'}>{money(g.due_now)}</b></>}
+                  {' · '}{t('Blocked')} {fmtDT(g.blocked_at)}{g.released_at && <> · {t('Unblocked')} {fmtDT(g.released_at)}</>}</small>
+              </div>
+              {view === 'open' && <button className="btn sm g" onClick={() => release(g)}><Icon n="check" s={14} /> {t('Unblock {n}', { n: g.members.length })}</button>}
+            </div>
+            <div className="ab-mem">
+              {g.members.map(m => <span key={m.id} className={'ab-chip' + (m.self ? ' self' : '')}><em className={'rtag r-' + m.role}>{RL(m.role)}</em>{m.username}</span>)}
+            </div>
+          </div>
+        ))}
+      </div>
+      {modal}
+    </>
+  );
+}
+
 /* ───────────────────────── Payments ───────────────────────── */
 
 function Payments() {
@@ -1697,7 +1831,8 @@ function Payments() {
 function PickMemberPop({ onClose, onPick }) {
   const [list, setList] = useState(null);
   const [id, setId] = useState('');
-  useEffect(() => { api.masters().then(setList).catch(x => { setList([]); toast(x.message, 'err'); }); }, []);
+  // auto-blocked (payment due) members ka payment add ho sakta hai
+  useEffect(() => { api.masters().then(l => setList(l.map(m => m.auto_block ? { ...m, status: 'active' } : m))).catch(x => { setList([]); toast(x.message, 'err'); }); }, []);
   const sel = (list || []).find(m => String(m.id) === String(id));
   return (
     <Modal open onClose={onClose} title={t('Payment from which member?')} sub={t('Choose a member, then enter the amount')} icon="rupee" size="sm">
